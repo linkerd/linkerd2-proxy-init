@@ -80,22 +80,30 @@ wait_rollout "daemonset/linkerd-cni" "linkerd-cni" "30s"
 
 # TODO(stevej): we don't want to rely on a linkerd build in this repo, we
 # can package network-validator separately.
-echo '# Run the network validator...'
-k run linkerd-proxy \
-    --attach \
-    -i \
-    --command \
-    --image="cr.l5d.io/linkerd/proxy:edge-22.12.1" \
-    --image-pull-policy=IfNotPresent \
-    --namespace=cni-plugin-test \
-    --restart=Never \
-    --rm \
-    -- \
-    /usr/lib/linkerd/linkerd2-network-validator --log-format plain \
-    --log-level debug --connect-addr 1.1.1.1:20001 \
-    --listen-addr 0.0.0.0:4140 --timeout 10s
+function run_linkerd2_network_validator() {
+  k run linkerd-proxy \
+      --attach \
+      -i \
+      --command \
+      --image="cr.l5d.io/linkerd/proxy:edge-22.12.1" \
+      --image-pull-policy=IfNotPresent \
+      --namespace=cni-plugin-test \
+      --restart=Never \
+      --rm \
+      "$@" \
+      -- \
+      /usr/lib/linkerd/linkerd2-network-validator --log-format plain \
+      --log-level debug --connect-addr 1.1.1.1:20001 \
+      --listen-addr 0.0.0.0:4140 --timeout 10s
+}
 
+echo '# Run the network validator...'
+run_linkerd2_network_validator
 echo 'PASS: Network Validator'
+
+echo '# Run the network validator with .spec.hostUsers=false...'
+run_linkerd2_network_validator --overrides='{"spec":{"hostUsers":false}}'
+echo 'PASS: Network Validator with .spec.hostUsers=false'
 
 generic_config_mount="{
                \"apiVersion\": \"v1\",
