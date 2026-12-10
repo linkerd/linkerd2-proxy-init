@@ -11,7 +11,10 @@ on:
       - cni-plugin/**
       - cni-repair-controller/**
       - Cargo.lock
+      - go.mod
+      - go.sum
       - justfile*
+      - pkg/**
 
 jobs:
   cni-test:
