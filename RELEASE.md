@@ -25,9 +25,10 @@ a single line. See `git show proxy-init/v2.2.0` as an example the format we use.
 Note: currently `validator` doesn't rely on `internal`, while `cni-plugin` and
 `proxy-init` do.
 
-## Step 2: Update version in Cargo.toml (only for validator)
+## Step 2: Update version in Cargo.{lock,toml} (only for validator)
 
-Update the version number in `validator/Cargo.toml` (without the `v` prefix).
+Update the version number in both `validator/Cargo.toml` and `validator/Cargo.lock`
+(without the `v` prefix).
 
 ## Step 3: Tag the release
 
