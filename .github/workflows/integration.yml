@@ -8,6 +8,7 @@ on:
       - go.mod
       - go.sum
       - justfile
+      - pkg/**
       - proxy-init/**
 
 jobs:
