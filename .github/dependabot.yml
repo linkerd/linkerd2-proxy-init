@@ -1,9 +1,13 @@
+# Dependabot runs on Mondays and Thursdays. Updates are grouped to reduce the
+# number of individual PRs.
 version: 2
 updates:
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "cron"
+      cronjob: "0 3 * * 1,4"
+      timezone: "Etc/UTC"
     open-pull-requests-limit: 10
     groups:
       # k8s.io modules are released in lockstep and must be bumped together;
@@ -11,6 +15,10 @@ updates:
       kubernetes:
         patterns:
           - "k8s.io/*"
+      gomod-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
     labels:
       - "dependencies"
       - "go"
@@ -18,7 +26,9 @@ updates:
   - package-ecosystem: cargo
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "cron"
+      cronjob: "0 3 * * 1,4"
+      timezone: "Etc/UTC"
     open-pull-requests-limit: 10
     groups:
       # kube and k8s-openapi must move together or the build breaks
@@ -58,13 +68,25 @@ updates:
     - "/"
     - ".github/actions/*"
     schedule:
-      interval: "weekly"
+      interval: "cron"
+      cronjob: "0 3 * * 1,4"
+      timezone: "Etc/UTC"
     open-pull-requests-limit: 10
+    groups:
+      actions:
+        patterns:
+          - "*"
 
   - package-ecosystem: "docker"
     directories:
       - "/"
       - "/proxy-init/integration/iptables"
     schedule:
-      interval: "weekly"
+      interval: "cron"
+      cronjob: "0 3 * * 1,4"
+      timezone: "Etc/UTC"
     open-pull-requests-limit: 3
+    groups:
+      docker:
+        patterns:
+          - "*"
