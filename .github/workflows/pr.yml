@@ -1,0 +1,120 @@
+name: PR
+
+# Runs the Go and Rust checks for a pull request and reports one result,
+# `pr-ok`, that branch protection can require. The workflow has no path
+# filter so that `pr-ok` reports on every pull request: a required check from
+# a workflow that does not run would block the merge forever. The `meta` job
+# decides which language checks run.
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  # Lists the files the pull request changes through the API, so no
+  # third-party action is needed.
+  meta:
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - id: changed
+        run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
+          match() { grep -qE "$1" <<<"$files" && echo true || echo false; }
+          {
+            echo "go=$(match '^(\.github/workflows/pr\.yml|justfile|go\.mod|go\.sum)$|\.go$')"
+            echo "rust=$(match '^(\.github/workflows/pr\.yml|justfile|Cargo\.lock|deny\.toml)$|(^|/)Cargo\.toml$|\.rs$')"
+          } >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+    outputs:
+      go: ${{ steps.changed.outputs.go }}
+      rust: ${{ steps.changed.outputs.rust }}
+
+  go-lint:
+    needs: meta
+    if: needs.meta.outputs.go == 'true'
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    container: ghcr.io/linkerd/dev:v55-go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: git config --global --add safe.directory "$PWD" # actions/runner#2033
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - run: just go-lint --verbose --timeout=10m
+
+  go-fmt:
+    needs: meta
+    if: needs.meta.outputs.go == 'true'
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    container: ghcr.io/linkerd/dev:v55-go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: git config --global --add safe.directory "$PWD" # actions/runner#2033
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - run: just go-fmt-check
+
+  go-test:
+    needs: meta
+    if: needs.meta.outputs.go == 'true'
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    container: ghcr.io/linkerd/dev:v55-go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: git config --global --add safe.directory "$PWD" # actions/runner#2033
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - run: just go-test
+
+  rust-check:
+    needs: meta
+    if: needs.meta.outputs.rust == 'true'
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    container: ghcr.io/linkerd/dev:v55-rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: just rs-fetch
+      - run: just rs-fmt-check
+      - run: just rs-clippy
+      - run: just rs-test-build
+      - run: just rs-test
+      - run: cargo deny --all-features check bans licenses sources
+      - run: cargo deny --all-features check advisories
+        continue-on-error: true
+
+  # The required check. Passes when every job above succeeded or was skipped
+  # because its language did not change. `meta` is listed so that a failure
+  # to detect changes, which skips every check, fails here instead of passing.
+  pr-ok:
+    needs: [meta, go-lint, go-fmt, go-test, rust-check]
+    if: always()
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Results
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+          GO: ${{ needs.meta.outputs.go }}
+          RUST: ${{ needs.meta.outputs.rust }}
+        run: |
+          echo "go changed: $GO; rust changed: $RUST"
+          echo "results: $RESULTS"
+      - name: Verify jobs
+        if: >-
+          contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+          || needs.meta.result != 'success'
+        run: exit 1
